@@ -1,2 +1,73 @@
-# Smart-Attendance-System
-AI Smart Attendance using OpenCV
+# Smart Attendance System
+
+A camera-based student attendance management
+system using Python and OpenCV.
+
+## Features
+
+- Student registration
+- Face detection
+- Camera attendance
+- Duplicate attendance prevention
+- Attendance records
+- CSV export
+- Responsive web dashboard
+
+## Technologies
+
+- Python
+- Flask
+- OpenCV
+- SQLite
+- HTML, CSS and JavaScript
+
+## Installation
+
+### 1. Clone repository
+
+git clone https://github.com/YOUR_USERNAME/Smart-Attendance-System.git
+
+cd Smart-Attendance-System
+
+### 2. Install dependencies
+
+pip install -r requirements.txt
+
+### 3. Run application
+
+python app.py
+
+### 4. Open browser
+
+http://127.0.0.1:5000
+
+## Default Demo PIN
+
+1234
+
+Change the PIN using ATTENDANCE_PIN
+environment variable before deployment.
+
+## Deployment
+
+Deploy using Render Web Services.
+
+Build Command:
+pip install -r requirements.txt
+
+Start Command:
+gunicorn app:app
+
+## Important
+
+This project performs face detection,
+not face identity recognition.
+
+It is an educational prototype.
+Do not use it as a production attendance
+system without authentication, persistent
+database storage and security improvements.
+
+## License
+
+MIT License
