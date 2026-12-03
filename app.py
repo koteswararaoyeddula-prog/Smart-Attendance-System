@@ -1,3 +1,4 @@
+
 import os
 import cv2
 import csv
@@ -7,6 +8,8 @@ import io
 import numpy as np
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from flask import (
     Flask, render_template, request,
     jsonify, Response
@@ -17,6 +20,9 @@ app = Flask(__name__)
 DB_PATH = os.environ.get("DB_PATH", "attendance.db")
 ATTENDANCE_PIN = os.environ.get("ATTENDANCE_PIN", "1234")
 
+# India Standard Time
+INDIA_TZ = ZoneInfo("Asia/Kolkata")
+
 # OpenCV face detector
 cascade_path = (
     cv2.data.haarcascades
@@ -24,6 +30,10 @@ cascade_path = (
 )
 
 face_detector = cv2.CascadeClassifier(cascade_path)
+
+
+def get_india_time():
+    return datetime.now(INDIA_TZ)
 
 
 def connect_db():
@@ -102,7 +112,12 @@ def mark_attendance():
         return jsonify({"error": "Incorrect admin PIN"}), 403
 
     if not student_id or not image_data:
-        return jsonify({"error": "Student ID and camera image required"}), 400
+        return jsonify({
+            "error": "Student ID and camera image required"
+        }), 400
+
+    if not isinstance(image_data, str):
+        return jsonify({"error": "Invalid camera image"}), 400
 
     if len(image_data) > 4_000_000:
         return jsonify({"error": "Image is too large"}), 413
@@ -128,7 +143,9 @@ def mark_attendance():
         image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
 
         if image is None:
-            return jsonify({"error": "Invalid camera image"}), 400
+            return jsonify({
+                "error": "Invalid camera image"
+            }), 400
 
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
 
@@ -144,7 +161,11 @@ def mark_attendance():
                 "error": "No face detected. Try again."
             }), 400
 
-        now = datetime.now()
+        # Get current Indian date and time
+        now = get_india_time()
+
+        attendance_date = now.strftime("%Y-%m-%d")
+        attendance_time = now.strftime("%H:%M:%S")
 
         try:
             with connect_db() as db:
@@ -154,8 +175,8 @@ def mark_attendance():
                     VALUES (?, ?, ?)
                 """, (
                     student_id,
-                    now.strftime("%Y-%m-%d"),
-                    now.strftime("%H:%M:%S")
+                    attendance_date,
+                    attendance_time
                 ))
 
         except sqlite3.IntegrityError:
@@ -166,12 +187,15 @@ def mark_attendance():
         return jsonify({
             "message": "Attendance marked successfully!",
             "student": student[0],
-            "date": now.strftime("%Y-%m-%d"),
-            "time": now.strftime("%H:%M:%S")
+            "date": attendance_date,
+            "time": attendance_time,
+            "timezone": "Asia/Kolkata"
         })
 
     except (ValueError, TypeError):
-        return jsonify({"error": "Invalid camera image"}), 400
+        return jsonify({
+            "error": "Invalid camera image"
+        }), 400
 
 
 @app.route("/api/students")
@@ -180,11 +204,15 @@ def students():
     with connect_db() as db:
         rows = db.execute("""
             SELECT student_id, name
-            FROM students ORDER BY name
+            FROM students
+            ORDER BY name
         """).fetchall()
 
     return jsonify([
-        {"student_id": row[0], "name": row[1]}
+        {
+            "student_id": row[0],
+            "name": row[1]
+        }
         for row in rows
     ])
 
@@ -246,11 +274,18 @@ def export_csv():
 
 @app.route("/health")
 def health():
-    return jsonify({"status": "healthy"})
+    return jsonify({
+        "status": "healthy",
+        "timezone": "Asia/Kolkata",
+        "current_time": get_india_time().strftime(
+            "%Y-%m-%d %H:%M:%S"
+        )
+    })
 
 
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("PORT", 5000))
-  )
+        )
+    
