@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Attendance System</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+
+<body>
+
+<div class="container">
+
+<header>
+    <h1>Smart Attendance</h1>
+    <p>Camera-based Attendance Management</p>
+    <span class="status">● System Online</span>
+</header>
+
+<section class="card">
+    <h2>Admin PIN</h2>
+    <input id="pin" type="password"
+           placeholder="Enter admin PIN">
+    <small>Demo PIN: 1234. Change it in Render settings.</small>
+</section>
+
+<section class="grid">
+
+<div class="card">
+    <h2>Register Student</h2>
+
+    <input id="name" placeholder="Student Name">
+    <input id="studentId" placeholder="Student ID">
+
+    <button onclick="registerStudent()">
+        Register Student
+    </button>
+</div>
+
+<div class="card">
+    <h2>Camera Attendance</h2>
+
+    <video id="camera" autoplay playsinline></video>
+
+    <div class="actions">
+        <button onclick="startCamera()">Start Camera</button>
+        <button onclick="stopCamera()">Stop Camera</button>
+    </div>
+
+    <input id="attendanceId"
+           placeholder="Enter Student ID">
+
+    <canvas id="canvas" hidden></canvas>
+
+    <button onclick="markAttendance()">
+        Mark Attendance
+    </button>
+</div>
+
+</section>
+
+<section class="card">
+    <h2>Attendance Records</h2>
+
+    <button onclick="loadRecords()">Refresh Records</button>
+
+    <a href="/api/export">
+        <button class="secondary">Download CSV</button>
+    </a>
+
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Student ID</th>
+                    <th>Name</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                </tr>
+            </thead>
+            <tbody id="records"></tbody>
+        </table>
+    </div>
+</section>
+
+<div id="message"></div>
+
+<footer>
+    Smart Attendance System | Academic Project
+</footer>
+
+</div>
+
+<script>
+const video = document.getElementById("camera");
+const canvas = document.getElementById("canvas");
+let cameraStream = null;
+
+function showMessage(text, success = false) {
+    const box = document.getElementById("message");
+    box.textContent = text;
+    box.className = success ? "success" : "error";
+}
+
+async function api(url, data) {
+    const response = await fetch(url, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+        throw new Error(result.error || "Request failed");
+    }
+
+    return result;
+}
+
+async function registerStudent() {
+    try {
+        const result = await api("/api/register", {
+            name: document.getElementById("name").value,
+            student_id: document.getElementById("studentId").value,
+            pin: document.getElementById("pin").value
+        });
+
+        showMessage(result.message, true);
+        loadRecords();
+
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+async function startCamera() {
+    try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error("Camera requires HTTPS or localhost.");
+        }
+
+        stopCamera();
+
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+            video: {facingMode: "user"},
+            audio: false
+        });
+
+        video.srcObject = cameraStream;
+        await video.play();
+
+        showMessage("Camera started.", true);
+
+    } catch (error) {
+        showMessage("Camera error: " + error.message);
+    }
+}
+
+function stopCamera() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+    }
+
+    video.srcObject = null;
+}
+
+async function markAttendance() {
+    try {
+        if (!cameraStream || video.videoWidth === 0) {
+            throw new Error("Start the camera first.");
+        }
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        const context = canvas.getContext("2d");
+        context.drawImage(video, 0, 0);
+
+        const image = canvas.toDataURL("image/jpeg", 0.8);
+
+        const result = await api("/api/attendance", {
+            student_id: document.getElementById("attendanceId").value,
+            pin: document.getElementById("pin").value,
+            image: image
+        });
+
+        showMessage(
+            result.message + " Student: " +
+            result.student + " | " + result.time,
+            true
+        );
+
+        loadRecords();
+
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+async function loadRecords() {
+    try {
+        const response = await fetch("/api/records");
+
+        if (!response.ok) throw new Error("Could not load records");
+
+        const data = await response.json();
+        const tbody = document.getElementById("records");
+
+        tbody.replaceChildren();
+
+        data.forEach(record => {
+            const tr = document.createElement("tr");
+
+            [
+                record.student_id,
+                record.name,
+                record.date,
+                record.time
+            ].forEach(value => {
+                const td = document.createElement("td");
+                td.textContent = value;
+                tr.appendChild(td);
+            });
+
+            tbody.appendChild(tr);
+        });
+
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+loadRecords();
+</script>
+
+</body>
+  </html>
